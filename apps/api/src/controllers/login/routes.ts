@@ -1,7 +1,7 @@
 import { Hono } from "hono";
-import { loginController } from "./index"
+import { loginController } from "./index.js"
 
-const LogInroutes = new Hono()
-.post("/login", loginController)
+const routes = new Hono()
+.post("/", loginController)
 
-export default LogInroutes
+export default routes

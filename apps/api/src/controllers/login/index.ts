@@ -1,6 +1,6 @@
-import { Context } from "hono"
+import type { Context } from "hono"
 import * as z from "zod";
-import { email } from "zod/mini";
+import { HTTPException } from "hono/http-exception"
 
 const loginSchema = z.object({
     email: z.string(),
@@ -12,7 +12,20 @@ export const loginController = async (c: Context) =>{
     const body = await c.req.json().catch(() => null)
     const result = loginSchema.safeParse(body);
 
+    /**
+     * @deprecated
+     */
+    const errorRes = new Response("Unauthorized",{status: 401})
+
     if(!result.success){
-        return c.json({error: z.flattenError(result.error).fieldErrors})
+
+        throw new HTTPException(401, {res: errorRes});
     }
+
+
+    const { email}: LogInTypeSchema = result.data;
+
+    //DB IS NEEDED
+    return c.json({message: "ok", email})
+
 }
