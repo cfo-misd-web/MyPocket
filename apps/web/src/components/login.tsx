@@ -17,6 +17,9 @@ import {
     FieldLabel,
 } from "@mypocket/ui/components/field"
 import { Input } from "@mypocket/ui/components/input"
+import { auth0 } from "better-auth/plugins";
+import { authClient } from "@/lib/auth-client";
+import { userAc } from "better-auth/plugins/admin/access";
 
 const schema = z.object({
     email: z.email("Enter a valid email address"),
@@ -51,8 +54,15 @@ export default function Login() {
 
         setSubmitting(true)
         try {
-            // TODO: replace with a real auth call
-            await new Promise((r) => setTimeout(r, 600))
+            const { error } = await authClient.signIn.email({
+                email: result.data.email,
+                password: result.data.password
+            })
+    
+            if(error){
+                alert("Invalid email or password")
+                return
+            }
             await navigate({ to: "/dashboard" })
         } finally {
             setSubmitting(false)
