@@ -67,11 +67,11 @@ function RouteComponent() {
 
   return (
     <div className="min-h-svh">
-      <header className="border-b border-foreground">
+      <header className="border-b-4 border-aqua bg-brand text-brand-foreground">
         <div className="mx-auto flex max-w-4xl items-baseline justify-between px-5 py-3 text-sm">
           <span className="font-heading text-xl italic">MyPocket</span>
           <div className="flex items-baseline gap-4">
-            <span className="hidden text-muted-foreground sm:inline">
+            <span className="hidden opacity-75 sm:inline">
               {session?.user.email}
             </span>
             <button
