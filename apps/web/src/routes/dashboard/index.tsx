@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { authClient } from '@/lib/auth-client'
-import { NewEntryDialog, type NewEntry } from '@/components/new-entry-dialog'
+import { EditEntryDialog, NewEntryDialog, type NewEntry } from '@/components/new-entry-dialog'
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { toast } from 'sonner'
 
@@ -56,6 +56,10 @@ function RouteComponent() {
   const { data: session } = authClient.useSession()
   // Front end only for now: new entries live in memory and reset on refresh.
   const [transactions, setTransactions] = useState(sampleTransactions)
+  const [editing, setEditing] = useState<Transaction | null>(null)
+  // Never reuse an id, or undoing a delete could clash with a newer entry.
+  const nextId = useRef(sampleTransactions.length + 1)
+  const passbookHeading = useRef<HTMLHeadingElement>(null)
 
   const income = transactions.filter(t => t.type === 'Income').reduce((s, t) => s + t.amount, 0)
   const expenses = transactions.filter(t => t.type === 'Expense').reduce((s, t) => s + t.amount, 0)
@@ -64,8 +68,26 @@ function RouteComponent() {
   const firstName = session?.user.name?.split(' ')[0]
 
   function addEntry(entry: NewEntry) {
-    setTransactions(list => [...list, { ...entry, id: Math.max(0, ...list.map(t => t.id)) + 1 }])
+    const id = nextId.current++
+    setTransactions(list => [...list, { ...entry, id }])
     toast.success(`${entry.note} added to your passbook.`)
+  }
+
+  function saveEdit(entry: NewEntry) {
+    if (!editing) return
+    setTransactions(list => list.map(t => (t.id === editing.id ? { ...entry, id: t.id } : t)))
+    setEditing(null)
+    toast.success(`${entry.note} updated.`)
+  }
+
+  function deleteEntry(entry: Transaction) {
+    setTransactions(list => list.filter(t => t.id !== entry.id))
+    // The clicked button is gone, so give keyboard focus somewhere sensible.
+    passbookHeading.current?.focus()
+    toast(`${entry.note} deleted.`, {
+      duration: 8000,
+      action: { label: 'Undo', onClick: () => setTransactions(list => [...list, entry]) },
+    })
   }
 
   async function signOut() {
@@ -103,12 +125,22 @@ function RouteComponent() {
 
         <section className="mt-14">
           <div className="mb-3 flex items-end justify-between gap-4">
-            <h2 className="text-2xl">Passbook</h2>
+            <h2 ref={passbookHeading} tabIndex={-1} className="text-2xl outline-none">Passbook</h2>
             <NewEntryDialog onAdd={addEntry} />
           </div>
 
-          {lines.length === 0 ? <EmptyPassbook /> : <PassbookTable lines={lines} />}
+          {lines.length === 0 ? (
+            <EmptyPassbook />
+          ) : (
+            <PassbookTable
+              lines={lines}
+              onEdit={({ runningBalance: _, ...entry }) => setEditing(entry)}
+              onDelete={({ runningBalance: _, ...entry }) => deleteEntry(entry)}
+            />
+          )}
         </section>
+
+        <EditEntryDialog entry={editing} onSave={saveEdit} onClose={() => setEditing(null)} />
       </main>
     </div>
   )
@@ -170,10 +202,18 @@ function BalanceHeadline({
   )
 }
 
-function PassbookTable({ lines }: { lines: PassbookLine[] }) {
+function PassbookTable({
+  lines,
+  onEdit,
+  onDelete,
+}: {
+  lines: PassbookLine[]
+  onEdit: (line: PassbookLine) => void
+  onDelete: (line: PassbookLine) => void
+}) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[34rem] border-collapse text-sm">
+      <table className="w-full min-w-[42rem] border-collapse text-sm">
         <thead>
           <tr className="border-y-[3px] border-double border-foreground text-left text-xs tracking-wide uppercase">
             <th className="py-2 pr-4 font-medium">Date</th>
@@ -181,6 +221,9 @@ function PassbookTable({ lines }: { lines: PassbookLine[] }) {
             <th className="py-2 pr-4 text-right font-medium">Out</th>
             <th className="py-2 pr-4 text-right font-medium">In</th>
             <th className="py-2 text-right font-medium">Balance</th>
+            <th className="py-2 pl-6">
+              <span className="sr-only">Actions</span>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -200,6 +243,24 @@ function PassbookTable({ lines }: { lines: PassbookLine[] }) {
                   className={`py-2.5 text-right font-medium ${line.runningBalance < 0 ? 'text-oxblood' : ''}`}
                 >
                   {plain.format(line.runningBalance)}
+                </td>
+                <td className="py-2.5 pl-6 text-right whitespace-nowrap">
+                  <button
+                    type="button"
+                    onClick={() => onEdit(line)}
+                    aria-label={`Edit ${line.note}`}
+                    className="cursor-pointer text-brand underline decoration-1 underline-offset-4 hover:decoration-2"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDelete(line)}
+                    aria-label={`Delete ${line.note}`}
+                    className="ml-4 cursor-pointer text-oxblood underline decoration-1 underline-offset-4 hover:decoration-2"
+                  >
+                    Delete
+                  </button>
                 </td>
               </tr>
             )

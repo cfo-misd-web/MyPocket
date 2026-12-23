@@ -22,11 +22,12 @@ type EntryFields = { type: NewEntry['type']; amount: string; note: string; date:
 type EntryErrors = Partial<Record<keyof EntryFields, { message: string }[]>>
 
 // Local calendar date as YYYY-MM-DD, the format <input type="date"> uses.
-function localToday() {
-  const now = new Date()
+function toLocalDate(day: Date) {
   const pad = (n: number) => String(n).padStart(2, '0')
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+  return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`
 }
+
+const localToday = () => toLocalDate(new Date())
 
 // Today's entries keep the current time so they sort last; other days use noon.
 function toTimestamp(date: string) {
@@ -67,8 +68,9 @@ export function NewEntryDialog({ onAdd }: { onAdd: (entry: NewEntry) => void }) 
       <DialogContent initialFocus={amountRef} className="border-t-4 border-t-brand p-6">
         <DialogTitle>New entry</DialogTitle>
         {/* Unmounts on close, so the form starts blank every time. */}
-        <NewEntryForm
+        <EntryForm
           amountRef={amountRef}
+          saveLabel="Save entry"
           onSave={entry => {
             onAdd(entry)
             setOpen(false)
@@ -79,19 +81,47 @@ export function NewEntryDialog({ onAdd }: { onAdd: (entry: NewEntry) => void }) 
   )
 }
 
-function NewEntryForm({
+// Open whenever there is an entry to edit.
+export function EditEntryDialog({
+  entry,
+  onSave,
+  onClose,
+}: {
+  entry: NewEntry | null
+  onSave: (entry: NewEntry) => void
+  onClose: () => void
+}) {
+  const amountRef = useRef<HTMLInputElement>(null)
+
+  return (
+    <Dialog open={entry !== null} onOpenChange={open => !open && onClose()}>
+      <DialogContent initialFocus={amountRef} className="border-t-4 border-t-brand p-6">
+        <DialogTitle>Edit entry</DialogTitle>
+        {entry && (
+          <EntryForm amountRef={amountRef} initial={entry} saveLabel="Save changes" onSave={onSave} />
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function EntryForm({
   amountRef,
+  initial,
+  saveLabel,
   onSave,
 }: {
   amountRef: React.RefObject<HTMLInputElement | null>
+  initial?: NewEntry
+  saveLabel: string
   onSave: (entry: NewEntry) => void
 }) {
   const [today] = useState(localToday)
   const [values, setValues] = useState<EntryFields>({
-    type: 'Expense',
-    amount: '',
-    note: '',
-    date: today,
+    type: initial?.type ?? 'Expense',
+    amount: initial ? String(initial.amount) : '',
+    note: initial?.note ?? '',
+    date: initial ? toLocalDate(new Date(initial.time)) : today,
   })
   const [errors, setErrors] = useState<EntryErrors>({})
 
@@ -116,7 +146,9 @@ function NewEntryForm({
     }
 
     const { type, amount, note, date } = result.data
-    onSave({ type, amount, note, time: toTimestamp(date) })
+    // Same day: keep the original time so the entry holds its place in the passbook.
+    const sameDay = initial && toLocalDate(new Date(initial.time)) === date
+    onSave({ type, amount, note, time: sameDay ? initial.time : toTimestamp(date) })
   }
 
   return (
@@ -193,7 +225,7 @@ function NewEntryForm({
             Cancel
           </DialogClose>
           <Button type="submit" className="h-10 px-5">
-            Save entry
+            {saveLabel}
           </Button>
         </div>
       </FieldGroup>
