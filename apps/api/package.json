@@ -6,7 +6,8 @@
     "db:migrate": "bunx --bun drizzle-kit migrate",
     "db:push": "bunx --bun drizzle-kit push",
     "db:pull": "bunx --bun drizzle-kit pull",
-    "db:studio": "bunx --bun drizzle-kit studio"
+    "db:studio": "bunx --bun drizzle-kit studio",
+    "db:seed": "bun run packages/db/seed.ts"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "^1.7.30",

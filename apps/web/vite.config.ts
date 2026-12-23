@@ -8,8 +8,8 @@ import path from "path"
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
+    tanstackRouter({autoCodeSplitting: true}),
     react(),
-    tanstackRouter(),
     tailwindcss(),
     babel({ presets: [reactCompilerPreset()] })
   ],

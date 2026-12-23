@@ -1,32 +1,16 @@
-import type { ReactNode } from 'react'
-import { authClient } from '@/lib/auth-client';
+import { authClient } from '@/lib/auth-client'
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { Button } from '@mypocket/ui/components/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@mypocket/ui/components/card'
-import {
-  ArrowDownLeft,
-  ArrowUpRight,
-  LogOut,
-  Plus,
-  Wallet,
-} from 'lucide-react'
+import { toast } from 'sonner'
 
 export const Route = createFileRoute('/dashboard/')({
-  beforeLoad: async () =>{
+  beforeLoad: async ({ preload }) => {
     const { data } = await authClient.getSession()
-
-    if(!data){
-      alert("Need to login")
-      throw redirect({to:"/"})
+    if (!data) {
+      if (!preload) toast.error('Please sign in to view your dashboard.', { id: 'auth-required' })
+      throw redirect({ to: '/' })
     }
   },
-
   component: RouteComponent,
 })
 
@@ -38,7 +22,6 @@ type Transaction = {
   time: string
 }
 
-// Placeholder data until the dashboard is wired to the API.
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString()
 const transactions: Transaction[] = [
   { id: 1, amount: 25000, type: 'Income', note: 'Salary', time: daysAgo(0) },
@@ -49,9 +32,23 @@ const transactions: Transaction[] = [
   { id: 6, amount: 1500, type: 'Expense', note: 'Internet bill', time: daysAgo(4) },
 ]
 
-const CURRENCY = 'PHP'
-const money = new Intl.NumberFormat(undefined, { style: 'currency', currency: CURRENCY })
-const dateFmt = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+const money = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' })
+const plain = new Intl.NumberFormat('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const dayFmt = new Intl.DateTimeFormat('en-PH', { month: 'short', day: '2-digit' })
+const longDayFmt = new Intl.DateTimeFormat('en-PH', { month: 'long', day: 'numeric', year: 'numeric' })
+
+type PassbookLine = Transaction & { runningBalance: number }
+
+function toPassbookLines(list: Transaction[]): PassbookLine[] {
+  let running = 0
+  return [...list]
+    .sort((a, b) => a.time.localeCompare(b.time) || a.id - b.id)
+    .map(t => {
+      running += t.type === 'Income' ? t.amount : -t.amount
+      return { ...t, runningBalance: running }
+    })
+    .reverse()
+}
 
 function RouteComponent() {
   const navigate = useNavigate()
@@ -60,6 +57,8 @@ function RouteComponent() {
   const income = transactions.filter(t => t.type === 'Income').reduce((s, t) => s + t.amount, 0)
   const expenses = transactions.filter(t => t.type === 'Expense').reduce((s, t) => s + t.amount, 0)
   const balance = income - expenses
+  const lines = toPassbookLines(transactions)
+  const firstName = session?.user.name?.split(' ')[0]
 
   async function signOut() {
     await authClient.signOut()
@@ -67,101 +66,150 @@ function RouteComponent() {
   }
 
   return (
-    <div className="min-h-svh bg-muted/40">
-      <header className="border-b bg-background">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
-          <div className="flex items-center gap-2 font-semibold">
-            <Wallet className="size-5" />
-            MyPocket
-          </div>
-          <div className="flex items-center gap-3">
-            <span className="hidden text-sm text-muted-foreground sm:inline">
-              {session?.user.name || session?.user.email}
+    <div className="min-h-svh">
+      <header className="border-b border-foreground">
+        <div className="mx-auto flex max-w-4xl items-baseline justify-between px-5 py-3 text-sm">
+          <span className="font-heading text-xl italic">MyPocket</span>
+          <div className="flex items-baseline gap-4">
+            <span className="hidden text-muted-foreground sm:inline">
+              {session?.user.email}
             </span>
-            <Button variant="outline" size="sm" onClick={signOut}>
-              <LogOut /> Sign out
-            </Button> 
+            <button
+              onClick={signOut}
+              className="underline decoration-1 underline-offset-4 hover:decoration-2"
+            >
+              Sign out
+            </button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-6 px-6 py-8">
-        <div className="flex items-end justify-between">
-          <div>
-            <h1 className="text-2xl font-bold">Dashboard</h1>
-            <p className="text-sm text-muted-foreground">Overview of your money</p>
+      <main className="mx-auto max-w-4xl px-5 pt-10 pb-20">
+        <BalanceHeadline
+          name={firstName}
+          balance={balance}
+          income={income}
+          expenses={expenses}
+          entryCount={transactions.length}
+        />
+
+        <section className="mt-14">
+          <div className="mb-3 flex items-end justify-between gap-4">
+            <h2 className="text-2xl">Passbook</h2>
+            <Button className="h-9 px-4">New entry</Button>
           </div>
-          <Button>
-            <Plus /> Add transaction
-          </Button>
-        </div>
 
-        <section className="grid gap-4 sm:grid-cols-3">
-          <StatCard label="Balance" value={money.format(balance)} icon={<Wallet className="size-4" />} />
-          <StatCard
-            label="Income"
-            value={money.format(income)}
-            icon={<ArrowDownLeft className="size-4 text-emerald-600" />}
-          />
-          <StatCard
-            label="Expenses"
-            value={money.format(expenses)}
-            icon={<ArrowUpRight className="size-4 text-red-600" />}
-          />
+          {lines.length === 0 ? <EmptyPassbook /> : <PassbookTable lines={lines} />}
         </section>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Recent transactions</CardTitle>
-            <CardDescription>Your latest income and expenses</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {transactions.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">No transactions yet.</p>
-            ) : (
-              <ul className="divide-y">
-                {transactions.map(t => {
-                  const isIncome = t.type === 'Income'
-                  return (
-                    <li key={t.id} className="flex items-center justify-between py-3">
-                      <div className="flex items-center gap-3">
-                        <div
-                          className={`flex size-9 items-center justify-center rounded-full ${
-                            isIncome ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'
-                          }`}
-                        >
-                          {isIncome ? <ArrowDownLeft className="size-4" /> : <ArrowUpRight className="size-4" />}
-                        </div>
-                        <div>
-                          <p className="font-medium">{t.note}</p>
-                          <p className="text-xs text-muted-foreground">{dateFmt.format(new Date(t.time))}</p>
-                        </div>
-                      </div>
-                      <span className={`font-semibold tabular-nums ${isIncome ? 'text-emerald-700' : 'text-red-700'}`}>
-                        {isIncome ? '+' : '−'}{money.format(t.amount)}
-                      </span>
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
       </main>
     </div>
   )
 }
 
-function StatCard({ label, value, icon }: { label: string; value: string; icon: ReactNode }) {
+function BalanceHeadline({
+  name,
+  balance,
+  income,
+  expenses,
+  entryCount,
+}: {
+  name?: string
+  balance: number
+  income: number
+  expenses: number
+  entryCount: number
+}) {
+  const overdrawn = balance < 0
+  const spentShare = income > 0 ? Math.min(expenses / income, 1) : expenses > 0 ? 1 : 0
+
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between">
-        <CardDescription>{label}</CardDescription>
-        {icon}
-      </CardHeader>
-      <CardContent>
-        <p className="text-2xl font-bold tabular-nums">{value}</p>
-      </CardContent>
-    </Card>
+    <section>
+      <p className="text-xs tracking-wide text-muted-foreground uppercase">
+        {name ? `${name}'s balance` : 'Balance'} as of {longDayFmt.format(new Date())}
+      </p>
+      <p
+        className={`mt-2 font-heading text-6xl leading-none tracking-tight sm:text-7xl ${
+          overdrawn ? 'text-oxblood' : ''
+        }`}
+      >
+        {money.format(balance)}
+      </p>
+      {overdrawn && (
+        <p className="mt-2 text-sm text-oxblood">
+          You've spent {money.format(-balance)} more than you've logged coming in.
+        </p>
+      )}
+
+      <dl className="mt-8 grid max-w-xl grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
+        <dt className="text-muted-foreground">In</dt>
+        <dd className="text-right">{money.format(income)}</dd>
+        <dt className="text-muted-foreground">Out</dt>
+        <dd className="text-right text-oxblood">{money.format(expenses)}</dd>
+      </dl>
+      <div className="mt-4 max-w-xl">
+        <div className="h-2 bg-foreground" aria-hidden>
+          <div className="h-full bg-oxblood" style={{ width: `${spentShare * 100}%` }} />
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground">
+          {income > 0
+            ? `${(spentShare * 100).toFixed(1)}% of what came in has gone out, across ${entryCount} ${
+                entryCount === 1 ? 'entry' : 'entries'
+              }.`
+            : 'No income logged yet, so there is nothing to measure spending against.'}
+        </p>
+      </div>
+    </section>
+  )
+}
+
+function PassbookTable({ lines }: { lines: PassbookLine[] }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[34rem] border-collapse text-sm">
+        <thead>
+          <tr className="border-y-[3px] border-double border-foreground text-left text-xs tracking-wide uppercase">
+            <th className="py-2 pr-4 font-medium">Date</th>
+            <th className="py-2 pr-4 font-medium">Particulars</th>
+            <th className="py-2 pr-4 text-right font-medium">Out</th>
+            <th className="py-2 pr-4 text-right font-medium">In</th>
+            <th className="py-2 text-right font-medium">Balance</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map(line => {
+            const isIncome = line.type === 'Income'
+            return (
+              <tr key={line.id} className="border-b hover:bg-muted">
+                <td className="py-2.5 pr-4 whitespace-nowrap text-muted-foreground">
+                  {dayFmt.format(new Date(line.time))}
+                </td>
+                <td className="max-w-[16rem] truncate py-2.5 pr-4">{line.note}</td>
+                <td className="py-2.5 pr-4 text-right text-oxblood">
+                  {isIncome ? '' : plain.format(line.amount)}
+                </td>
+                <td className="py-2.5 pr-4 text-right">{isIncome ? plain.format(line.amount) : ''}</td>
+                <td
+                  className={`py-2.5 text-right font-medium ${line.runningBalance < 0 ? 'text-oxblood' : ''}`}
+                >
+                  {plain.format(line.runningBalance)}
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function EmptyPassbook() {
+  return (
+    <div className="border-y-[3px] border-double border-foreground py-10">
+      <p className="font-heading text-xl">Nothing written down yet.</p>
+      <p className="mt-2 max-w-md text-sm text-muted-foreground">
+        Start with what's in your wallet right now. Count it, log it as your opening balance,
+        and every peso after that has somewhere to go.
+      </p>
+    </div>
   )
 }
