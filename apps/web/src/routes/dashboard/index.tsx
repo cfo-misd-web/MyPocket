@@ -1,6 +1,7 @@
+import { useState } from 'react'
 import { authClient } from '@/lib/auth-client'
+import { NewEntryDialog, type NewEntry } from '@/components/new-entry-dialog'
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
-import { Button } from '@mypocket/ui/components/button'
 import { toast } from 'sonner'
 
 export const Route = createFileRoute('/dashboard/')({
@@ -23,7 +24,7 @@ type Transaction = {
 }
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString()
-const transactions: Transaction[] = [
+const sampleTransactions: Transaction[] = [
   { id: 1, amount: 25000, type: 'Income', note: 'Salary', time: daysAgo(0) },
   { id: 2, amount: 120, type: 'Expense', note: 'Fare', time: daysAgo(0) },
   { id: 3, amount: 450, type: 'Expense', note: 'Lunch', time: daysAgo(1) },
@@ -53,12 +54,19 @@ function toPassbookLines(list: Transaction[]): PassbookLine[] {
 function RouteComponent() {
   const navigate = useNavigate()
   const { data: session } = authClient.useSession()
+  // Front end only for now: new entries live in memory and reset on refresh.
+  const [transactions, setTransactions] = useState(sampleTransactions)
 
   const income = transactions.filter(t => t.type === 'Income').reduce((s, t) => s + t.amount, 0)
   const expenses = transactions.filter(t => t.type === 'Expense').reduce((s, t) => s + t.amount, 0)
   const balance = income - expenses
   const lines = toPassbookLines(transactions)
   const firstName = session?.user.name?.split(' ')[0]
+
+  function addEntry(entry: NewEntry) {
+    setTransactions(list => [...list, { ...entry, id: Math.max(0, ...list.map(t => t.id)) + 1 }])
+    toast.success(`${entry.note} added to your passbook.`)
+  }
 
   async function signOut() {
     await authClient.signOut()
@@ -96,7 +104,7 @@ function RouteComponent() {
         <section className="mt-14">
           <div className="mb-3 flex items-end justify-between gap-4">
             <h2 className="text-2xl">Passbook</h2>
-            <Button className="h-9 px-4">New entry</Button>
+            <NewEntryDialog onAdd={addEntry} />
           </div>
 
           {lines.length === 0 ? <EmptyPassbook /> : <PassbookTable lines={lines} />}

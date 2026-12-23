@@ -10,6 +10,8 @@
     "dev": "bun run --filter '@mypocket/*' dev",
     "dev:web": "bun run --filter @mypocket/web dev",
     "dev:api": "bun run --filter @mypocket/api dev",
+    "db:migrate": "bun run --filter @mypocket/api db:migrate",
+    "db:seed": "bun run --filter @mypocket/api db:seed",
     "build": "bun run --filter '@mypocket/*' build",
     "lint": "oxlint"
   },
