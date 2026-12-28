@@ -73,9 +73,12 @@ function RouteComponent() {
   const [transactions, setTransactions] = useState(()=>[...loaded].reverse())
   const [editing, setEditing] = useState<Transaction | null>(null)
   const passbookHeading = useRef<HTMLHeadingElement>(null)
-  const [historyOpen, setHistoryOpen] = useState(
-    () => localStorage.getItem('history-open') !== 'false',
-  )
+  // A saved choice wins; otherwise open beside the passbook on wide screens, and
+  // closed on phones, where it would only repeat the passbook below it.
+  const [historyOpen, setHistoryOpen] = useState(() => {
+    const saved = localStorage.getItem('history-open')
+    return saved === null ? window.matchMedia('(min-width: 64rem)').matches : saved === 'true'
+  })
 
   function toggleHistory() {
     setHistoryOpen(open => {
@@ -162,7 +165,7 @@ function RouteComponent() {
       </header>
 
       <main
-        className={`mx-auto grid max-w-6xl gap-x-10 gap-y-14 px-5 pt-10 pb-20 transition-[grid-template-columns] duration-300 ease-out motion-reduce:transition-none ${
+        className={`mx-auto grid max-w-6xl gap-x-10 gap-y-10 px-5 pt-8 pb-20 sm:gap-y-14 sm:pt-10 transition-[grid-template-columns] duration-300 ease-out motion-reduce:transition-none ${
           historyOpen ? 'lg:grid-cols-[minmax(0,1fr)_20rem]' : 'lg:grid-cols-[minmax(0,1fr)_2.5rem]'
         }`}
       >
@@ -175,7 +178,7 @@ function RouteComponent() {
           entryCount={transactions.length}
         />
 
-        <section className="mt-14">
+        <section className="mt-10 sm:mt-14">
           <div className="mb-3 flex items-end justify-between gap-4">
             <h2 ref={passbookHeading} tabIndex={-1} className="text-2xl outline-none">Passbook</h2>
             <NewEntryDialog onAdd={addEntry} />
@@ -184,11 +187,18 @@ function RouteComponent() {
           {lines.length === 0 ? (
             <EmptyPassbook />
           ) : (
-            <PassbookTable
-              lines={lines}
-              onEdit={({ runningBalance: _, ...entry }) => setEditing(entry)}
-              onDelete={({ runningBalance: _, ...entry }) => deleteEntry(entry)}
-            />
+            <>
+              <PassbookList
+                lines={lines}
+                onEdit={({ runningBalance: _, ...entry }) => setEditing(entry)}
+                onDelete={({ runningBalance: _, ...entry }) => deleteEntry(entry)}
+              />
+              <PassbookTable
+                lines={lines}
+                onEdit={({ runningBalance: _, ...entry }) => setEditing(entry)}
+                onDelete={({ runningBalance: _, ...entry }) => deleteEntry(entry)}
+              />
+            </>
           )}
         </section>
         </div>
@@ -228,7 +238,7 @@ function BalanceHeadline({
         {name ? `${name}'s balance` : 'Balance'} as of {longDayFmt.format(new Date())}
       </p>
       <p
-        className={`mt-2 font-heading text-6xl leading-none tracking-tight sm:text-7xl ${
+        className={`mt-2 font-heading text-5xl leading-none tracking-tight break-words sm:text-7xl ${
           overdrawn ? 'text-oxblood' : ''
         }`}
       >
@@ -262,6 +272,61 @@ function BalanceHeadline({
   )
 }
 
+// Phones: one stacked row per entry instead of a six-column table that scrolls sideways.
+function PassbookList({
+  lines,
+  onEdit,
+  onDelete,
+}: {
+  lines: PassbookLine[]
+  onEdit: (line: PassbookLine) => void
+  onDelete: (line: PassbookLine) => void
+}) {
+  return (
+    <ul className="border-t-[3px] border-double border-foreground text-sm md:hidden">
+      {lines.map(line => {
+        const isIncome = line.type === 'Income'
+        return (
+          <li key={line.id} className="border-b py-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="min-w-0 truncate">{line.note}</span>
+              <span className={`shrink-0 font-medium ${isIncome ? '' : 'text-oxblood'}`}>
+                {signed(isIncome ? line.amount : -line.amount)}
+              </span>
+            </div>
+            <div className="mt-0.5 flex items-center justify-between gap-3 text-xs text-muted-foreground">
+              <span>
+                {dayFmt.format(new Date(line.time))} · Balance{' '}
+                <span className={line.runningBalance < 0 ? 'text-oxblood' : ''}>
+                  {plain.format(line.runningBalance)}
+                </span>
+              </span>
+              <span className="-mr-2 flex shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onEdit(line)}
+                  aria-label={`Edit ${line.note}`}
+                  className="cursor-pointer px-2 py-2 text-brand underline decoration-1 underline-offset-4"
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDelete(line)}
+                  aria-label={`Delete ${line.note}`}
+                  className="cursor-pointer px-2 py-2 text-oxblood underline decoration-1 underline-offset-4"
+                >
+                  Delete
+                </button>
+              </span>
+            </div>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 function PassbookTable({
   lines,
   onEdit,
@@ -272,8 +337,8 @@ function PassbookTable({
   onDelete: (line: PassbookLine) => void
 }) {
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[42rem] border-collapse text-sm">
+    <div className="hidden overflow-x-auto md:block">
+      <table className="w-full min-w-2xl border-collapse text-sm">
         <thead>
           <tr className="border-y-[3px] border-double border-foreground text-left text-xs tracking-wide uppercase">
             <th className="py-2 pr-4 font-medium">Date</th>
