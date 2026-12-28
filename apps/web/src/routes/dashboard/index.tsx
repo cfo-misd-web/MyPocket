@@ -3,6 +3,15 @@ import { authClient } from '@/lib/auth-client'
 import { EditEntryDialog, NewEntryDialog, type NewEntry } from '@/components/new-entry-dialog'
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { toast } from 'sonner'
+import { Button } from '@mypocket/ui/components/button'
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+  DialogTrigger,
+} from '@mypocket/ui/components/dialog'
+import { TheaterIcon } from 'lucide-react';
 
 export const Route = createFileRoute('/dashboard/')({
   beforeLoad: async ({ preload }) => {
@@ -87,21 +96,40 @@ function RouteComponent() {
     }
   }
 
-  function saveEdit(entry: NewEntry) {
+ async function saveEdit(entry: NewEntry) {
     if (!editing) return
-    setTransactions(list => list.map(t => (t.id === editing.id ? { ...entry, id: t.id } : t)))
-    setEditing(null)
-    toast.success(`${entry.note} updated.`)
+    const {id} = editing
+    try{
+      const res = await fetch (`/api/transactions/${id}`, {
+        method: "PATCH",
+        headers: {'Content-Type' : 'application/json'},
+        body: JSON.stringify(entry),
+      })
+
+      if(!res.ok) throw new Error()
+        setTransactions(list => list.map(t =>(t.id === id ? { ...entry, id } : t)))
+        setEditing(null)
+        toast.success(`${entry.note} updated.`)
+    } catch {
+      toast.error(`${entry.note} wasn't uploaded. Please try again.`)
+    }
+    // setTransactions(list => list.map(t => (t.id === editing.id ? { ...entry, id: t.id } : t)))
+    // setEditing(null)
+    // toast.success(`${entry.note} updated.`)
   }
 
-  function deleteEntry(entry: Transaction) {
-    setTransactions(list => list.filter(t => t.id !== entry.id))
-    // The clicked button is gone, so give keyboard focus somewhere sensible.
-    passbookHeading.current?.focus()
-    toast(`${entry.note} deleted.`, {
-      duration: 8000,
-      action: { label: 'Undo', onClick: () => setTransactions(list => [...list, entry]) },
-    })
+  async function deleteEntry(entry: Transaction) {
+    try{
+      const res = await fetch(`/api/transactions/${entry.id}`, {method: 'DELETE'})
+      if(!res.ok) throw new Error()
+      setTransactions(list => list.filter(t => t.id !== entry.id))
+      
+      passbookHeading.current?.focus()
+      toast(`${entry.note} deleted.`, {
+        duration: 8000,
+        action: { label: 'Undo ', onClick: () => addEntry(entry) }
+      })
+    }catch{}
   }
 
   async function signOut() {
@@ -118,12 +146,7 @@ function RouteComponent() {
             <span className="hidden opacity-75 sm:inline">
               {session?.user.email}
             </span>
-            <button
-              onClick={signOut}
-              className="underline decoration-1 underline-offset-4 hover:decoration-2"
-            >
-              Sign out
-            </button>
+            <SignOutDialog onConfirm={signOut} />
           </div>
         </div>
       </header>
@@ -282,6 +305,52 @@ function PassbookTable({
         </tbody>
       </table>
     </div>
+  )
+}
+
+function SignOutDialog({ onConfirm }: { onConfirm: () => Promise<void> }) {
+  const [signingOut, setSigningOut] = useState(false)
+  const cancelRef = useRef<HTMLButtonElement>(null)
+
+  async function confirm() {
+    setSigningOut(true)
+    try {
+      await onConfirm()
+    } catch {
+      setSigningOut(false)
+      toast.error("Couldn't sign you out. Please try again.")
+    }
+  }
+
+  return (
+    <Dialog>
+      <DialogTrigger
+        render={
+          <button
+            type="button"
+            className="cursor-pointer underline decoration-1 underline-offset-4 hover:decoration-2"
+          />
+        }
+      >
+        Sign out
+      </DialogTrigger>
+      <DialogContent initialFocus={cancelRef} className="border-t-4 border-t-brand p-6">
+        <DialogTitle>Sign out of MyPocket?</DialogTitle>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Your entries are saved. You'll need to sign in again to see your passbook.
+        </p>
+        <div className="mt-6 flex justify-end gap-3">
+          <DialogClose
+            render={<Button ref={cancelRef} type="button" variant="outline" className="h-10 px-4" />}
+          >
+            Cancel
+          </DialogClose>
+          <Button type="button" onClick={confirm} disabled={signingOut} className="h-10 px-5">
+            {signingOut ? 'Signing out…' : 'Sign out'}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   )
 }
 
