@@ -1,0 +1,58 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "2c1ffb0e-6d18-4e59-9697-b81f9a737609",
+  "prevIds": [
+    "78c0c60c-b602-447f-b9bc-2ee5e5082c2e"
+  ],
+  "footprints": [
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "transactions",
+        "transaction_userId_time_idx"
+      ],
+      "writes": [
+        "s|idx|public.transaction_userId_time_idx",
+        "n|idx|public.transaction_userId_time_idx",
+        "e|idx|public.transaction_userId_time_idx",
+        "n|rel|public.transaction_userId_time_idx"
+      ],
+      "reads": [
+        "n|tbl|public.transactions",
+        "n|sch|public",
+        "n|col|public.transactions.user_id",
+        "n|col|public.transactions.time"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "3880f63ac4bd6b2f"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"transaction_userId_time_idx\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "time",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,5 +1,5 @@
-import { defineRelationsPart } from "drizzle-orm";
-import { pgTable, text, timestamp, boolean, index } from "drizzle-orm/pg-core";
+import { defineRelationsPart, Table } from "drizzle-orm";
+import { pgTable, text, timestamp, boolean, index, uuid, bigint } from "drizzle-orm/pg-core";
 
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
@@ -71,6 +71,22 @@ export const verification = pgTable(
   (table) => [index("verification_identifier_idx").on(table.identifier)],
 );
 
+export const transactions = pgTable (
+  "transactions",
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: text('user_id').notNull().references(()=> user.id, {onDelete: "cascade"}),
+    type: text("type", {enum: ["Income", "Expense"]}).notNull(),
+    amount: bigint("amount", {mode: "number"}).notNull(),
+    note: text("note").notNull(),
+    time: timestamp("time", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", {withTimezone: true}).defaultNow().notNull(),
+  },
+  (table) => [index("transaction_userId_time_idx").on(table.userId, table.time)]
+
+);
+
+
 export const authRelations = defineRelationsPart(
   { user, session, account, verification },
   (r) => ({
@@ -98,3 +114,4 @@ export const authRelations = defineRelationsPart(
     },
   }),
 );
+

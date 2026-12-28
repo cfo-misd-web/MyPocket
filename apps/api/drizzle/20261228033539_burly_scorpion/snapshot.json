@@ -1,0 +1,38 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "e18ddfd3-6f11-4620-bb4c-7f2c85c497d7",
+  "prevIds": [
+    "2c1ffb0e-6d18-4e59-9697-b81f9a737609"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "transactions",
+        "created_at"
+      ],
+      "writes": [
+        "s|colprop|public.transactions.created_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.transactions",
+        "n|sch|public",
+        "n|col|public.transactions.created_at"
+      ],
+      "sqlHash": "d624e114d9c80fe2"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"transactions\",\"created_at\"]",
+      "set": {
+        "default": "now()"
+      }
+    }
+  ]
+}

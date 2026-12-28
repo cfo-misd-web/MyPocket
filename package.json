@@ -12,6 +12,8 @@
     "dev:api": "bun run --filter @mypocket/api dev",
     "db:migrate": "bun run --filter @mypocket/api db:migrate",
     "db:seed": "bun run --filter @mypocket/api db:seed",
+    "db:generate": "bun run --filter @mypocket/api db:generate",
+    "db:studio": "bun run --filter @mypocket/api db:studio",
     "build": "bun run --filter '@mypocket/*' build",
     "lint": "oxlint"
   },

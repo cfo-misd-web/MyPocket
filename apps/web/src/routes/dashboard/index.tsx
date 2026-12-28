@@ -12,26 +12,32 @@ export const Route = createFileRoute('/dashboard/')({
       throw redirect({ to: '/' })
     }
   },
+  loader: async(): Promise<Transaction[]> =>{
+    const res = await fetch('/api/transactions')
+    if(!res.ok) throw new Error ('Could not Load your data')
+    return res.json()
+  },
+  gcTime: 0,
   component: RouteComponent,
 })
 
-type Transaction = {
-  id: number
+type Transaction = 
+  {id: string
   amount: number
   type: 'Income' | 'Expense'
   note: string
-  time: string
-}
+  time: string}
 
-const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString()
-const sampleTransactions: Transaction[] = [
-  { id: 1, amount: 25000, type: 'Income', note: 'Salary', time: daysAgo(0) },
-  { id: 2, amount: 120, type: 'Expense', note: 'Fare', time: daysAgo(0) },
-  { id: 3, amount: 450, type: 'Expense', note: 'Lunch', time: daysAgo(1) },
-  { id: 4, amount: 1800, type: 'Expense', note: 'Groceries', time: daysAgo(2) },
-  { id: 5, amount: 3000, type: 'Income', note: 'Freelance', time: daysAgo(3) },
-  { id: 6, amount: 1500, type: 'Expense', note: 'Internet bill', time: daysAgo(4) },
-]
+
+// const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString()
+// const sampleTransactions: Transaction[] = [
+//   { id: 1, amount: 25000, type: 'Income', note: 'Salary', time: daysAgo(0) },
+//   { id: 2, amount: 120, type: 'Expense', note: 'Fare', time: daysAgo(0) },
+//   { id: 3, amount: 450, type: 'Expense', note: 'Lunch', time: daysAgo(1) },
+//   { id: 4, amount: 1800, type: 'Expense', note: 'Groceries', time: daysAgo(2) },
+//   { id: 5, amount: 3000, type: 'Income', note: 'Freelance', time: daysAgo(3) },
+//   { id: 6, amount: 1500, type: 'Expense', note: 'Internet bill', time: daysAgo(4) },
+// ]
 
 const money = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' })
 const plain = new Intl.NumberFormat('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -43,7 +49,7 @@ type PassbookLine = Transaction & { runningBalance: number }
 function toPassbookLines(list: Transaction[]): PassbookLine[] {
   let running = 0
   return [...list]
-    .sort((a, b) => a.time.localeCompare(b.time) || a.id - b.id)
+    .sort((a, b) => a.time.localeCompare(b.time))
     .map(t => {
       running += t.type === 'Income' ? t.amount : -t.amount
       return { ...t, runningBalance: running }
@@ -54,11 +60,9 @@ function toPassbookLines(list: Transaction[]): PassbookLine[] {
 function RouteComponent() {
   const navigate = useNavigate()
   const { data: session } = authClient.useSession()
-  // Front end only for now: new entries live in memory and reset on refresh.
-  const [transactions, setTransactions] = useState(sampleTransactions)
+  const loaded = Route.useLoaderData()
+  const [transactions, setTransactions] = useState(()=>[...loaded].reverse())
   const [editing, setEditing] = useState<Transaction | null>(null)
-  // Never reuse an id, or undoing a delete could clash with a newer entry.
-  const nextId = useRef(sampleTransactions.length + 1)
   const passbookHeading = useRef<HTMLHeadingElement>(null)
 
   const income = transactions.filter(t => t.type === 'Income').reduce((s, t) => s + t.amount, 0)
@@ -67,10 +71,20 @@ function RouteComponent() {
   const lines = toPassbookLines(transactions)
   const firstName = session?.user.name?.split(' ')[0]
 
-  function addEntry(entry: NewEntry) {
-    const id = nextId.current++
-    setTransactions(list => [...list, { ...entry, id }])
-    toast.success(`${entry.note} added to your passbook.`)
+  async function addEntry(entry: NewEntry) {
+    try{
+      const res = await fetch('/api/transactions', {
+        method: 'POST',
+        headers: {'Content-Type' : 'application/json'},
+        body: JSON.stringify(entry),
+      })
+      if(!res.ok) throw new Error()
+      const {id}: {id: string} = await res.json()
+    setTransactions(list => [...list, {...entry, id}])
+    toast.success(`${entry.note} added to your data`)
+    } catch{
+      toast.error(`${entry.note} wasn't saved. try again`)
+    }
   }
 
   function saveEdit(entry: NewEntry) {
