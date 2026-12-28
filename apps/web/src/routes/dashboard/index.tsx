@@ -11,7 +11,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@mypocket/ui/components/dialog'
-import { ChevronDown, ChevronUp, PanelRightClose, PanelRightOpen, TheaterIcon } from 'lucide-react'
+import { ChevronDown, ChevronUp, PanelRightClose, PanelRightOpen } from 'lucide-react'
 
 export const Route = createFileRoute('/dashboard/')({
   beforeLoad: async ({ preload }) => {
