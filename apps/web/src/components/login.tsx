@@ -1,6 +1,7 @@
 import { useState, type ComponentProps } from "react"
 import { useNavigate } from "@tanstack/react-router"
 import * as z from "zod"
+import { Eye, EyeOff } from "lucide-react"
 import { Button } from "@mypocket/ui/components/button"
 import {
     Field,
@@ -26,6 +27,7 @@ export default function Login() {
     const [errors, setErrors] = useState<FieldErrors>({})
     const [formError, setFormError] = useState<string | null>(null)
     const [submitting, setSubmitting] = useState(false)
+    const [showPassword, setShowPassword] = useState(false)
 
     function update(field: keyof LogInSchemaType, value: string) {
         setValues((v) => ({ ...v, [field]: value }))
@@ -119,15 +121,27 @@ export default function Login() {
                                     Forgot it?
                                 </a>
                             </div>
-                            <Input
-                                id="password"
-                                type="password"
-                                autoComplete="current-password"
-                                value={values.password}
-                                onChange={(e) => update("password", e.target.value)}
-                                aria-invalid={!!errors.password}
-                                className={inputClass}
-                            />
+                            <div className="relative">
+                                <Input
+                                    id="password"
+                                    type={showPassword ? "text" : "password"}
+                                    autoComplete="current-password"
+                                    value={values.password}
+                                    onChange={(e) => update("password", e.target.value)}
+                                    aria-invalid={!!errors.password}
+                                    className={`${inputClass} pr-10`}
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => setShowPassword((s) => !s)}
+                                    aria-label={showPassword ? "Hide password" : "Show password"}
+                                    aria-pressed={showPassword}
+                                    aria-controls="password"
+                                    className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-muted-foreground outline-none hover:text-foreground focus-visible:text-foreground focus-visible:ring-1 focus-visible:ring-foreground"
+                                >
+                                    {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                                </button>
+                            </div>
                             <FieldError errors={errors.password} />
                         </Field>
                         <Button type="submit" disabled={submitting} className="h-10 w-full">
