@@ -1,10 +1,12 @@
 import { Hono } from "hono"
-import { count, desc, max } from "drizzle-orm"
+import { count, desc, max, eq, param} from "drizzle-orm"
 import { defineHandler } from "hono/handler"
 import { db } from "../../packages/db"
 import { session, transactions, user } from "../../packages/db/schema"
 import { requireAuth } from "../../src/middleware/require_auth"
 import { requireAdmin } from "../../src/middleware/require_admin"
+import { AuthEnv } from "../../src/middleware/require_auth";
+import { z } from "zod";
 
 
 export const getUsers = defineHandler(async ()=>{
@@ -58,9 +60,28 @@ export const getUsers = defineHandler(async ()=>{
     }
 })
 
+const userIdSchema = z.object({id: z.string().min(1)})
+
+export const deleteUser = defineHandler({param: userIdSchema})<AuthEnv>(
+    async(c, {param})=>{
+        if (param.id === c.var.user.id){
+            return c.json({message: "You can't delete your own account"}, 400)
+        }
+
+        const [row] = await db
+        .delete(user)
+        .where(eq(user.id, param.id))
+        .returning({id: user.id})
+
+        if(!row) return c.json({message: "The account you're trying to delete is no longer exist"}, 404)
+        return {id: row.id}
+    }
+)
+
 const admin = new Hono()
 .use(requireAuth)
 .use(requireAdmin)
 .get("/users", getUsers)
+.delete("/users/:id", deleteUser)
 
 export default admin
