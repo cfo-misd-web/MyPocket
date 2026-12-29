@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react'
 import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-router'
 import { toast } from 'sonner'
-import { X } from 'lucide-react'
+import { Pencil, Trash2, X } from 'lucide-react'
+import { Button } from '@mypocket/ui/components/button'
 import { authClient } from '@/lib/auth-client'
+import { CreateUserDialog, DeleteUserDialog, EditUserDialog } from '@/components/admin-user-dialogs'
 import {
   attentionReasons,
   describeDevice,
@@ -26,6 +28,7 @@ export const Route = createFileRoute('/admin/')({
       if (!preload) toast.error('Only admins can view that page.', { id: 'admin-only' })
       throw redirect({ to: '/dashboard' })
     }
+    return { meId: data.user.id }
   },
   loader: () => getUserMonitor(),
   gcTime: 0,
@@ -79,6 +82,7 @@ type Row = {
 function AdminPage() {
   const router = useRouter()
   const snapshot = Route.useLoaderData()
+  const { meId } = Route.useRouteContext()
   const now = new Date(snapshot.generatedAt)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
@@ -86,6 +90,8 @@ function AdminPage() {
   const [shown, setShown] = useState(PAGE_SIZE)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
+  const [editing, setEditing] = useState<MonitoredUser | null>(null)
+  const [deleting, setDeleting] = useState<MonitoredUser | null>(null)
   const sideColumn = useRef<HTMLElement>(null)
 
   const rows: Row[] = snapshot.users.map(user => ({
@@ -139,6 +145,24 @@ function AdminPage() {
     } finally {
       setRefreshing(false)
     }
+  }
+
+  function userCreated(name: string) {
+    toast.success(`${name}'s account is ready.`)
+    void refresh()
+  }
+
+  function userSaved(name: string) {
+    setEditing(null)
+    toast.success(`${name} updated.`)
+    void refresh()
+  }
+
+  function userDeleted(user: MonitoredUser) {
+    setDeleting(null)
+    if (selectedId === user.id) setSelectedId(null)
+    toast(`${user.name}'s account was deleted.`)
+    void refresh()
   }
 
   function changeFilter(next: Filter) {
@@ -207,10 +231,14 @@ function AdminPage() {
         <div className="mt-10 grid gap-x-10 gap-y-10 sm:mt-14 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <section className="min-w-0">
             <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-              <h2 className="text-2xl">Users</h2>
-              <p className="text-xs text-muted-foreground">
-                {visible.length === total ? `${total} accounts` : `${visible.length} of ${total} accounts`}
-              </p>
+              <div>
+                <h2 className="text-2xl">Users</h2>
+                <p className="text-xs text-muted-foreground">
+                  {visible.length === total ? `${total} accounts` : `${visible.length} of ${total} accounts`}
+                  {' · '}select one to edit or delete it
+                </p>
+              </div>
+              <CreateUserDialog onCreated={userCreated} />
             </div>
 
             <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -299,7 +327,14 @@ function AdminPage() {
 
           <aside ref={sideColumn} className="min-w-0 scroll-mt-4 lg:sticky lg:top-6 lg:self-start">
             {selected ? (
-              <UserDetail row={selected} now={now} onClose={() => setSelectedId(null)} />
+              <UserDetail
+                row={selected}
+                now={now}
+                isSelf={selected.user.id === meId}
+                onEdit={() => setEditing(selected.user)}
+                onDelete={() => setDeleting(selected.user)}
+                onClose={() => setSelectedId(null)}
+              />
             ) : (
               <>
                 <AttentionList rows={attention} onSelect={select} />
@@ -309,6 +344,14 @@ function AdminPage() {
           </aside>
         </div>
       </main>
+
+      <EditUserDialog
+        user={editing}
+        isSelf={editing?.id === meId}
+        onSaved={userSaved}
+        onClose={() => setEditing(null)}
+      />
+      <DeleteUserDialog user={deleting} onDeleted={userDeleted} onClose={() => setDeleting(null)} />
     </div>
   )
 }
@@ -621,7 +664,21 @@ function RecentSignIns({
   )
 }
 
-function UserDetail({ row, now, onClose }: { row: Row; now: Date; onClose: () => void }) {
+function UserDetail({
+  row,
+  now,
+  isSelf,
+  onEdit,
+  onDelete,
+  onClose,
+}: {
+  row: Row
+  now: Date
+  isSelf: boolean
+  onEdit: () => void
+  onDelete: () => void
+  onClose: () => void
+}) {
   const { user } = row
   const nowIso = now.toISOString()
 
@@ -642,6 +699,26 @@ function UserDetail({ row, now, onClose }: { row: Row; now: Date; onClose: () =>
         </button>
       </div>
 
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <Button type="button" variant="outline" onClick={onEdit} className="h-9 px-4">
+          <Pencil aria-hidden />
+          Edit
+        </Button>
+        {isSelf ? (
+          <span className="text-xs text-muted-foreground">This is you, so you can't delete it here.</span>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onDelete}
+            className="h-9 border-oxblood/50 px-4 text-oxblood hover:border-oxblood hover:bg-oxblood/10 hover:text-oxblood"
+          >
+            <Trash2 aria-hidden />
+            Delete
+          </Button>
+        )}
+      </div>
+
       {row.reasons.length > 0 && (
         <ul className="mt-3 border-l-2 border-oxblood pl-3 text-sm text-oxblood">
           {row.reasons.map(reason => (
@@ -654,6 +731,10 @@ function UserDetail({ row, now, onClose }: { row: Row; now: Date; onClose: () =>
         <dt className="text-muted-foreground">Status</dt>
         <dd className="text-right">
           <StatusMark status={row.status} />
+        </dd>
+        <dt className="text-muted-foreground">Role</dt>
+        <dd className={`text-right ${user.role ? '' : 'text-muted-foreground'}`}>
+          {user.role === 'admin' ? 'Admin' : user.role === 'user' ? 'User' : 'Not loaded'}
         </dd>
         <dt className="text-muted-foreground">Email</dt>
         <dd className={`text-right ${user.emailVerified ? '' : 'text-oxblood'}`}>
@@ -699,7 +780,7 @@ function UserDetail({ row, now, onClose }: { row: Row; now: Date; onClose: () =>
         })}
       </ol>
       <p className="mt-3 text-xs text-muted-foreground">
-        Revoking sessions or banning accounts needs an admin API, which doesn't exist yet.
+        Revoking single sessions or banning accounts isn't available yet.
       </p>
     </section>
   )

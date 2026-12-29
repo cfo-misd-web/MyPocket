@@ -1,9 +1,11 @@
-// Data for the admin user monitor.
+// Data for the admin user monitor, and the calls that change users.
 //
-// The API has no admin endpoint yet, so this file generates sample users. The shapes
-// follow the API's Drizzle tables (user, session, transactions), so a future
-// GET /api/admin/users can return MonitorSnapshot as JSON and only getUserMonitor()
-// needs to change.
+// Endpoints (all under the admin router, which requires an admin session):
+//   GET    /api/admin/users        -> MonitorSnapshot
+//   POST   /api/admin/users        body NewUserInput  -> create (409 if the email is taken)
+//   PATCH  /api/admin/users/:id    body UserChanges   -> update only the fields sent
+//   DELETE /api/admin/users/:id                       -> delete (sessions and entries cascade)
+// Errors may return JSON { message } or { error }; that text is shown to the admin.
 
 export type MonitoredSession = {
   id: string
@@ -16,10 +18,14 @@ export type MonitoredSession = {
   userAgent: string | null
 }
 
+export type UserRole = 'user' | 'admin'
+
 export type MonitoredUser = {
   id: string
   name: string
   email: string
+  /** Optional until GET /api/admin/users selects it; missing is shown as unknown. */
+  role?: UserRole
   emailVerified: boolean
   createdAt: string
   /** Newest first. */
@@ -39,6 +45,54 @@ export async function getUserMonitor(): Promise<MonitorSnapshot> {
   if (!res.ok) throw new Error ("Couldn't Load Users")
   return res.json()
 }
+
+// ---------------------------------------------------------------------------
+// Create, edit, delete
+
+export type NewUserInput = { name: string; email: string; password: string; role: UserRole }
+export type UserChanges = Partial<Pick<NewUserInput, 'name' | 'email' | 'role'>>
+
+/** status is the HTTP status, or 0 when the server couldn't be reached. */
+export class AdminApiError extends Error {
+  readonly status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+  }
+}
+
+async function send(path: string, method: 'POST' | 'PATCH' | 'DELETE', body?: unknown) {
+  let res: Response
+  try {
+    res = await fetch(path, {
+      method,
+      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch {
+    throw new AdminApiError("Couldn't reach the server. Try again in a moment.", 0)
+  }
+  if (!res.ok) throw new AdminApiError(await errorText(res), res.status)
+}
+
+async function errorText(res: Response) {
+  try {
+    const body = await res.json()
+    if (typeof body?.message === 'string' && body.message) return body.message
+    if (typeof body?.error === 'string' && body.error) return body.error
+  } catch {
+    // Not JSON (Hono's default 404 is plain text); fall through.
+  }
+  if (res.status === 404) return "The server doesn't know this user or this action (404)."
+  if (res.status === 401 || res.status === 403) return 'Your admin session has ended. Sign in again.'
+  return `The server couldn't do that (HTTP ${res.status}).`
+}
+
+const userPath = (id: string) => `/api/admin/users/${encodeURIComponent(id)}`
+
+export const createUser = (input: NewUserInput) => send('/api/admin/users', 'POST', input)
+export const updateUser = (id: string, changes: UserChanges) => send(userPath(id), 'PATCH', changes)
+export const deleteUser = (id: string) => send(userPath(id), 'DELETE')
 
 // ---------------------------------------------------------------------------
 // Derived values used by the page
