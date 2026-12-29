@@ -18,8 +18,12 @@ import {
 export const Route = createFileRoute('/admin/')({
   beforeLoad: async ({ preload }) => {
     const { data } = await authClient.getSession()
-    if (data?.user.role !== "admin") {
+     if (!data) {
       if (!preload) toast.error('Please sign in to view the admin page.', { id: 'auth-required' })
+      throw redirect({ to: '/' })
+    }
+     if (data.user.role !== 'admin') {
+      if (!preload) toast.error('Only admins can view that page.', { id: 'admin-only' })
       throw redirect({ to: '/dashboard' })
     }
   },
