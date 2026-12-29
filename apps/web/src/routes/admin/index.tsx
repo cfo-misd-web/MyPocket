@@ -17,11 +17,10 @@ import {
 
 export const Route = createFileRoute('/admin/')({
   beforeLoad: async ({ preload }) => {
-    // TODO(api): once users have roles, also require session.user.role === 'admin'.
     const { data } = await authClient.getSession()
-    if (!data) {
+    if (data?.user.role !== "admin") {
       if (!preload) toast.error('Please sign in to view the admin page.', { id: 'auth-required' })
-      throw redirect({ to: '/' })
+      throw redirect({ to: '/dashboard' })
     }
   },
   loader: () => getUserMonitor(),

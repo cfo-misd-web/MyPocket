@@ -13,6 +13,11 @@ export const auth = betterAuth({
         provider: "pg",
         schema, // or "mysql", "sqlite"
     }),
+    user: {
+        additionalFields: {
+            role: {type: "string", required: false, defaultValue: "user", input: false}
+        }
+    },
     trustedOrigins: ["http://localhost:5173"],
 
     hooks: {
